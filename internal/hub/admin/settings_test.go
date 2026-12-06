@@ -24,7 +24,7 @@ func TestSettingsRouteIsAdminOnlyReadOnlyAndScoped(t *testing.T) {
 			Storage:     api.HubStorageSettings{Mode: api.HubStorageMemory, DiskBytes: 4096, MemoryBytes: 1024, MemoryBudgetBytes: 2048},
 			Network: api.HubNetworkSettings{
 				URL: "http://127.0.0.1:8081", Listen: "127.0.0.1", Port: 8081,
-				TrustedProxies: []string{}, ForwardedHeaders: api.ForwardedHeaderXForwarded,
+				TrustedProxies: []string{}, ForwardedHeaders: api.ForwardedHeaderXForwarded, SessionLifetimeMs: 43_200_000,
 			},
 			LocalCollector: &api.LocalCollectorSettings{
 				SamplingIntervalMs: 2000, Destination: &destination,

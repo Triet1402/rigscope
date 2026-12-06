@@ -1,5 +1,24 @@
 # Release notes
 
+## 1.0.3 (2026-12-06)
+
+- Fixed History losing series on busy machines. Each history request had a
+  100 ms scan budget, and series were read alphabetically, so on a loaded
+  many-core host the per-core CPU series used the whole budget and CPU
+  temperature, usage, memory and GPU series were dropped from the answer. Which
+  series survived changed from refresh to refresh. The budget is now one second
+  and 100,000 rows, and per-core series are read last, so an exhausted budget
+  costs per-core detail first.
+- New `rigscope configure --session-lifetime DURATION` (5m to 30d, default 12h)
+  sets how long a dashboard sign-in lasts. Shortening it signs out current
+  sessions when the hub restarts. Administration → Hub settings shows the value.
+- History has a **Smoothing** control (Off, Light, Medium, Strong) that averages
+  each drawn point with its 3, 7 or 15 stored neighbors without bridging gaps.
+  Light is the default; the choice is remembered per browser. Legend values and
+  exports stay unsmoothed.
+- The chart tooltip says "Nothing recorded at this time" over an empty stretch
+  instead of listing every series as "No reading".
+
 ## 1.0.2 (2026-11-15)
 
 - Fixed history chart buckets collected after reconnection appearing inside an

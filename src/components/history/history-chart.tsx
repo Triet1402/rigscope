@@ -14,10 +14,13 @@ import {
   gapBands,
   snapBucketsOutOfGaps,
   seriesStats,
+  smoothPoints,
+  smoothingBuckets,
   splitSeries,
   timeTicks,
   type ChartPoint,
   type SeriesStats,
+  type SmoothingLevel,
 } from "@/history/chart";
 import {
   formatAxisValue,
@@ -29,6 +32,7 @@ import { metricUnitLabel } from "@/history/metrics";
 import type { HistoryGap, HistorySeries } from "@/history/contract";
 import { inspectionPoint, inspectionTimeAtPointer } from "@/history/inspection";
 import { ChartInspectionTooltip, useChartInspection } from "./chart-inspection";
+import { useHistorySmoothing } from "./history-prefs";
 
 const W = 800;
 const H = 160;
@@ -66,6 +70,8 @@ type Props = {
   action?: ReactNode;
   maxDrawPoints?: number;
   className?: string;
+  /** Overrides the browser's History smoothing preference. */
+  smoothing?: SmoothingLevel;
 };
 
 function averageSegments(
@@ -141,7 +147,15 @@ export function HistoryChart(props: Props) {
     }),
     [props.series, gaps, stepMs],
   );
-  const visible = useMemo(() => series.filter((item) => !hiddenKeys.has(item.key)), [series, hiddenKeys]);
+  // Smoothing changes only what is drawn and inspected; legend values and the
+  // accessible summary keep the recorded readings.
+  const [preferredSmoothing] = useHistorySmoothing();
+  const buckets = smoothingBuckets(props.smoothing ?? preferredSmoothing);
+  const smoothed = useMemo(
+    () => buckets <= 1 ? series : series.map((item) => ({ ...item, points: smoothPoints(item.points, buckets, stepMs, gaps) })),
+    [series, buckets, stepMs, gaps],
+  );
+  const visible = useMemo(() => smoothed.filter((item) => !hiddenKeys.has(item.key)), [smoothed, hiddenKeys]);
   const inspection = useChartInspection({ series: visible, fromMs, toMs, stepMs, gaps });
   const plot = useRef<SVGSVGElement>(null);
   const visiblePoints = useMemo(() => visible.flatMap((item) => item.points), [visible]);
@@ -166,8 +180,8 @@ export function HistoryChart(props: Props) {
       .map((segment) => downsamplePoints(segment, props.maxDrawPoints ?? MAX_DRAW_POINTS, stepMs));
     return { ...item, segments, envelope: envelopeSegments(segments, x, y), path: averageSegments(segments, x, y) };
   }), [visible, props.maxDrawPoints, stepMs, bands, fromMs, toMs, x, y]);
-  const ariaLabel = useMemo(() => chartAriaLabel(title, unit, visible, fromMs, toMs, bands.length),
-    [title, unit, visible, fromMs, toMs, bands.length]);
+  const ariaLabel = useMemo(() => chartAriaLabel(title, unit, series.filter((item) => !hiddenKeys.has(item.key)), fromMs, toMs, bands.length),
+    [title, unit, series, hiddenKeys, fromMs, toMs, bands.length]);
   const legendStats = useMemo(() => new Map(series.map((item) => [item.key, seriesStats(item.points)])), [series]);
   const inspected = inspection.timeMs === null ? [] : visible.map((item) => ({
     ...item, point: inspectionPoint(item.points, inspection.timeMs!, stepMs, gaps),
@@ -312,7 +326,7 @@ export function HistoryChart(props: Props) {
                 </svg>
                 {inspection.active && inspection.timeMs !== null && cursorX !== null ? (
                   <ChartInspectionTooltip id={tooltipId} timeMs={inspection.timeMs} fraction={cursorX / W}
-                    unit={unit} readings={inspected} />
+                    unit={unit} readings={inspected} smoothedOverMs={buckets > 1 ? buckets * stepMs : null} />
                 ) : null}
               </div>
               <div

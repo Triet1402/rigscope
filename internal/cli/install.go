@@ -1411,6 +1411,7 @@ func (d Deps) componentsToRestart(paths config.Paths, running []systemd.Componen
 func collectorFacingHub(hub config.Hub) config.Hub {
 	hub.TelemetryMode = ""
 	hub.ForwardedHeaders = ""
+	hub.SessionLifetime = 0
 	return hub
 }
 

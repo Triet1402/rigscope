@@ -28,6 +28,7 @@ const settings = {
     tls: false,
     trustedProxies: [],
     forwardedHeaders: "x-forwarded",
+    sessionLifetimeMs: 43_200_000,
   },
   localCollector: null,
 };

@@ -85,6 +85,8 @@ type HubNetworkSettings struct {
 	TLS              bool                  `json:"tls"`
 	TrustedProxies   []string              `json:"trustedProxies"`
 	ForwardedHeaders ForwardedHeaderFamily `json:"forwardedHeaders"`
+	// SessionLifetimeMs is how long a dashboard sign-in lasts.
+	SessionLifetimeMs int64 `json:"sessionLifetimeMs"` //api:range=300000..2592000000
 }
 
 // LocalCollectorSettings is the collector configured on the hub's own machine.
@@ -155,6 +157,9 @@ func (s HubSettings) validate() error {
 	}
 	if err := network.ForwardedHeaders.validate(); err != nil {
 		return err
+	}
+	if network.SessionLifetimeMs < 300_000 || network.SessionLifetimeMs > 2_592_000_000 {
+		return fmt.Errorf("sessionLifetimeMs must be between 300000 and 2592000000")
 	}
 	if collector := s.LocalCollector; collector != nil {
 		if collector.SamplingIntervalMs < 100 || collector.SamplingIntervalMs > 3_600_000 {

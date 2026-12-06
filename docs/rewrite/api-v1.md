@@ -664,8 +664,10 @@ Returns 200 `HistoryResult`:
 }
 ```
 
-Scan budgets: at most 25 000 rows and 100 ms per query; at most 64 series
-(1024 when `cpu.core` is requested). Exceeding a budget sets `truncated`.
+Scan budgets: at most 100 000 rows and 1 s per query; at most 64 series
+(1024 when `cpu.core` is requested). `cpu.core` series are read last, so an
+exhausted budget drops per-core detail before other series. Exceeding a budget
+sets `truncated`.
 Queries are rate-limited per session with a token bucket of 8 requests and one
 refill per 250 ms, shared by all of a session's tabs; the budget map is bounded
 to 256 sessions.

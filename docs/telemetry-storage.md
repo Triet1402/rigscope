@@ -185,10 +185,11 @@ database, its WAL, upgrade backups (`backups/`) and the staged release.
 
 History queries choose the finest tier that covers the requested range and fits
 the scan budget. They return at most 600 points by default; a larger `maxPoints`
-is clamped to 2,000 rather than rejected. At most 25,000 rows and 100 ms are
-scanned per query, and at most 64 series are returned (up to 1,024 when per-core
-CPU is requested). A query that exceeds a budget sets `truncated` and marks the
-result partial. Empty buckets are omitted and unavailable readings have null
+is clamped to 2,000 rather than rejected. At most 100,000 rows and one second
+are scanned per query, and at most 64 series are returned (up to 1,024 when
+per-core CPU is requested). Per-core series are read after every other series,
+so a budget that runs out drops per-core detail first. A query that exceeds a
+budget sets `truncated` and marks the result partial. Empty buckets are omitted and unavailable readings have null
 values.
 
 History requests are rate-limited per session with a token bucket of 8 requests

@@ -447,3 +447,40 @@ func TestRestoredSessionEndsOnRevocationExpiryAndEviction(t *testing.T) {
 		t.Fatalf("evicted session was resurrected: %+v, %v", found, err)
 	}
 }
+
+// Shortening the configured lifetime ends sign-ins issued under the longer
+// one at the next start; lengthening it keeps them with their old expiry.
+func TestRestartWithShorterLifetimeEndsLongerSessions(t *testing.T) {
+	harness := newHarness(t, harnessOptions{users: []storage.User{
+		{Username: "owner", PasswordHash: "test:owner-password", Scope: storage.MachineScope("m-1"), Admin: true},
+	}})
+	_, token, ok, err := harness.manager.Login(context.Background(), "203.0.113.1", "owner", "owner-password")
+	if err != nil || !ok {
+		t.Fatalf("login: ok=%v err=%v", ok, err)
+	}
+	request := httptest.NewRequest("GET", sessionPath, nil)
+	request.AddCookie(&http.Cookie{Name: SessionCookieName, Value: token})
+	restart := func(ttl time.Duration) *Manager {
+		t.Helper()
+		manager, err := New(Options{
+			Users:          harness.users,
+			Sessions:       storage.NewSessions(harness.db),
+			Origin:         &alwaysTrusted{},
+			TTL:            ttl,
+			Now:            harness.clock,
+			VerifyPassword: fastVerify,
+			SweepInterval:  time.Hour,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = manager.Close() })
+		return manager
+	}
+	if adopted, err := restart(30 * 24 * time.Hour).Session(request); err != nil || adopted == nil {
+		t.Fatalf("a longer lifetime dropped the session: %+v, %v", adopted, err)
+	}
+	if adopted, _ := restart(time.Hour).Session(request); adopted != nil {
+		t.Fatalf("a shorter lifetime kept a session issued for %s", DefaultSessionTTL)
+	}
+}

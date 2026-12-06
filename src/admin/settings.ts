@@ -56,6 +56,18 @@ export function familyList(families: readonly string[]): string {
 }
 
 /** Formats a sampling interval in ms as "2 s", "500 ms" or "1 min". */
+/** A sign-in lifetime the way people say it: "12 hours", "7 days", "30 minutes". */
+export function formatLifetime(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return "—";
+  const plural = (count: number, unit: string) => `${count} ${unit}${count === 1 ? "" : "s"}`;
+  const day = 86_400_000;
+  const hour = 3_600_000;
+  if (ms >= day && ms % day === 0) return plural(ms / day, "day");
+  if (ms >= hour && ms % hour === 0) return plural(ms / hour, "hour");
+  if (ms % 60_000 === 0) return plural(ms / 60_000, "minute");
+  return `${Number((ms / hour).toFixed(1))} hours`;
+}
+
 export function formatInterval(ms: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return "—";
   if (ms < 1000) return `${Math.round(ms)} ms`;

@@ -29,9 +29,13 @@ const (
 	QueryBudgetRefill = 250 * time.Millisecond
 	// maxBudgetSessions bounds the per-session budget map.
 	maxBudgetSessions = 256
-	// scan budgets mirror the reference hub.
-	maxRowsScanned = 25_000
-	maxScanElapsed = 100 * time.Millisecond
+	// Scan budgets bound one history request. The time budget must survive a
+	// busy host: the hub shares the CPU with the workload it is monitoring, and
+	// a 100 ms budget routinely cut whole series (CPU temperature, memory, GPU)
+	// from an hour-long view while the machine was under load. The row budget
+	// covers a full 600-point view of a 64-core machine plus its other series.
+	maxRowsScanned = 100_000
+	maxScanElapsed = time.Second
 	maxSeries      = 64
 	maxSeriesCores = 1024 + 64
 	defaultFlushMS = int64(1000)

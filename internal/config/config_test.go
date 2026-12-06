@@ -265,6 +265,8 @@ func TestValidation(t *testing.T) {
 		{"cert without key", func(c *Config) { c.Components.Hub.TLSCert = "/tmp/cert" }, "set together"},
 		{"bad proxy", func(c *Config) { c.Components.Hub.TrustedProxies = []string{"proxy"} }, "not an IP address"},
 		{"bad forwarded family", func(c *Config) { c.Components.Hub.ForwardedHeaders = "both" }, "forwardedHeaders"},
+		{"session lifetime too short", func(c *Config) { c.Components.Hub.SessionLifetime = Duration(time.Minute) }, "sessionLifetime"},
+		{"session lifetime too long", func(c *Config) { c.Components.Hub.SessionLifetime = Duration(31 * 24 * time.Hour) }, "sessionLifetime"},
 		{"public listen needs origin", func(c *Config) { c.Components.Hub.Listen = "0.0.0.0" }, "origin is required"},
 		{"origin not canonical", func(c *Config) { c.Components.Hub.Origin = "https://example.com/" }, "not canonical"},
 		{"two destinations", func(c *Config) {

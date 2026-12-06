@@ -90,8 +90,10 @@ and loopback. See [TLS and trusted proxies](configuration.md#tls-and-trusted-pro
 
 ### Sessions, cookies and CSRF
 
-- Cookies are `HttpOnly`, `SameSite=Strict`, `Path=/`, with a fixed 12-hour
-  lifetime. HTTPS sessions also use `Secure` and the `__Host-` prefix, so a
+- Cookies are `HttpOnly`, `SameSite=Strict`, `Path=/`, with a fixed lifetime
+  counted from sign-in: 12 hours unless `rigscope configure --session-lifetime`
+  sets 5 minutes to 30 days. Activity does not extend it. Shortening it signs
+  out every current session when the hub restarts. HTTPS sessions also use `Secure` and the `__Host-` prefix, so a
   copied loopback cookie cannot authenticate against a remote origin.
 - The cookie value is an opaque random token. The database stores only its
   SHA-256 hash.

@@ -25,6 +25,32 @@ const (
 	ForwardedHeadersForwarded  = "forwarded"
 )
 
+// Dashboard sign-in lifetime bounds. The default matches the 1.0 fixed
+// lifetime; the bounds keep a typo from producing a session that expires
+// before the page loads or one that never practically expires.
+const (
+	DefaultSessionLifetime = 12 * time.Hour
+	MinSessionLifetime     = 5 * time.Minute
+	MaxSessionLifetime     = 30 * 24 * time.Hour
+)
+
+// EffectiveSessionLifetime returns the configured lifetime, or the default
+// when the key is omitted.
+func (h Hub) EffectiveSessionLifetime() time.Duration {
+	if h.SessionLifetime <= 0 {
+		return DefaultSessionLifetime
+	}
+	return h.SessionLifetime.Value()
+}
+
+// ValidateSessionLifetime checks one lifetime against the supported bounds.
+func ValidateSessionLifetime(value time.Duration) error {
+	if value < MinSessionLifetime || value > MaxSessionLifetime {
+		return fmt.Errorf("sessionLifetime %s must be between %s and %s (30 days)", value, MinSessionLifetime, MaxSessionLifetime)
+	}
+	return nil
+}
+
 // DefaultForwardedHeaders is the family used when the configuration omits the
 // setting. It is the form most reverse proxies emit by default.
 const DefaultForwardedHeaders = ForwardedHeadersXForwarded
@@ -59,6 +85,10 @@ type Hub struct {
 	// before the key existed; Normalize fills it in.
 	ForwardedHeaders string   `json:"forwardedHeaders"`
 	TrustedProxies   []string `json:"trustedProxies"`
+	// SessionLifetime is how long a dashboard sign-in lasts before the user
+	// must sign in again. The lifetime is fixed from sign-in, not extended by
+	// activity. Zero (the key omitted) means DefaultSessionLifetime.
+	SessionLifetime Duration `json:"sessionLifetime,omitempty"`
 }
 
 // Collector holds delivery, sharing and sampling settings. Destinations stays
@@ -235,6 +265,11 @@ func (h *Hub) Validate() error {
 	case "", "memory", "persistent":
 	default:
 		return fmt.Errorf("telemetryMode %q must be memory or persistent", h.TelemetryMode)
+	}
+	if h.SessionLifetime != 0 {
+		if err := ValidateSessionLifetime(h.SessionLifetime.Value()); err != nil {
+			return err
+		}
 	}
 	if !h.Enabled {
 		return nil

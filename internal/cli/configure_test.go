@@ -455,6 +455,9 @@ func TestConfigureListenAndTLSValidation(t *testing.T) {
 		{[]string{"--tls-cert", filepath.Join(dir, "missing.crt"), "--tls-key", key}, "missing.crt"},
 		{[]string{"--tls-cert", cert, "--tls-key", key, "--origin", "http://hub.example.com"}, "https://"},
 		{[]string{"--forwarded-headers", "both"}, "x-forwarded"},
+		{[]string{"--session-lifetime", "1m"}, "between 5m and 30d"},
+		{[]string{"--session-lifetime", "31d"}, "between 5m and 30d"},
+		{[]string{"--session-lifetime", "soon"}, "not a duration"},
 	}
 	for _, test := range refused {
 		f.resetCalls()
@@ -644,4 +647,41 @@ func datedCertificatePEM(t *testing.T, notBefore, notAfter time.Time) (certPEM, 
 		t.Fatal(err)
 	}
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
+}
+
+func TestConfigureSessionLifetimeRestartsOnlyTheHub(t *testing.T) {
+	f := newFixture(t)
+	paths := f.install(t)
+	f.resetCalls()
+	if code := f.run(t, "configure", "--session-lifetime", "7d", "--yes"); code != 0 {
+		t.Fatalf("exit %d: %s", code, f.err.String())
+	}
+	hub := loadConfig(t, paths).Components.Hub
+	if hub.SessionLifetime.Value() != 7*24*time.Hour || hub.EffectiveSessionLifetime() != 7*24*time.Hour {
+		t.Fatalf("lifetime = %s", hub.SessionLifetime.Value())
+	}
+	if !strings.Contains(f.out.String(), "dashboard sign-in lifetime: 12h -> 7d") {
+		t.Fatalf("preview lacks the change:\n%s", f.out.String())
+	}
+	if !f.fake.HasCall("restart", systemd.Hub.UnitName()) || f.fake.HasCall("restart", systemd.Collector.UnitName()) {
+		t.Fatalf("calls = %v", f.fake.Methods())
+	}
+
+	// Going back to the default removes the key, so older binaries still load
+	// the file, and a shorter lifetime warns that current sign-ins end.
+	f.resetCalls()
+	if code := f.run(t, "configure", "--session-lifetime", "12h", "--yes"); code != 0 {
+		t.Fatalf("exit %d: %s", code, f.err.String())
+	}
+	if strings.Contains(string(readConfigBytes(t, paths)), "sessionLifetime") {
+		t.Fatal("default lifetime was written as a key")
+	}
+	if !strings.Contains(f.out.String(), "signs out everyone signed in now") {
+		t.Fatalf("preview lacks the sign-out warning:\n%s", f.out.String())
+	}
+
+	f.resetCalls()
+	if code := f.run(t, "configure", "--show"); code != 0 || !strings.Contains(f.out.String(), "sign-in lifetime    12h") {
+		t.Fatalf("show: exit %d\n%s", code, f.out.String())
+	}
 }

@@ -19,6 +19,7 @@ import {
   configurePrefix,
   familyList,
   formatInterval,
+  formatLifetime,
   storageChangeWarning,
   storageCommand,
 } from "@/admin/settings";
@@ -156,7 +157,17 @@ export function HubSettingsPanel(props: {
                 {settings.network.trustedProxies.length > 0 ? (
                   <Row label="Proxy headers">{settings.network.forwardedHeaders}</Row>
                 ) : null}
+                <Row label="Sign-in lasts">
+                  <span className="tnum">{formatLifetime(settings.network.sessionLifetimeMs)}</span>
+                </Row>
               </dl>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Change how long a sign-in lasts with{" "}
+                <code className="break-all rounded bg-card-strong px-1.5 py-0.5 text-foreground">
+                  {configurePrefix(settings.scope)} --session-lifetime 7d
+                </code>
+                .
+              </p>
             </section>
 
             <section aria-labelledby={`${id}-collector`} className="min-w-0">

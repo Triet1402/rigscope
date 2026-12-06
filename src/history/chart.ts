@@ -404,3 +404,72 @@ export function timeTicks(fromMs: number, toMs: number, count = 4): number[] {
   const span = Math.max(0, toMs - fromMs);
   return Array.from({ length: ticks }, (_, index) => fromMs + (span * index) / (ticks - 1));
 }
+
+// ---------------------------------------------------------------------------
+// Smoothing
+// ---------------------------------------------------------------------------
+
+export type SmoothingLevel = "off" | "light" | "medium" | "strong";
+
+export const SMOOTHING_LEVELS: readonly { id: SmoothingLevel; label: string; buckets: number }[] = [
+  { id: "off", label: "Off", buckets: 1 },
+  { id: "light", label: "Light", buckets: 3 },
+  { id: "medium", label: "Medium", buckets: 7 },
+  { id: "strong", label: "Strong", buckets: 15 },
+];
+
+export function smoothingBuckets(level: SmoothingLevel): number {
+  return SMOOTHING_LEVELS.find((item) => item.id === level)?.buckets ?? 1;
+}
+
+/**
+ * Centered moving average of bucket averages over `buckets` neighbors.
+ *
+ * Smoothing never crosses missing data: a null reading, an omitted bucket
+ * (spacing beyond 1.5 steps) or a recorded gap ends the run, and each run is
+ * averaged on its own, so a line never bends toward readings on the far side
+ * of an outage. Near a run edge the window shrinks instead of borrowing from
+ * across it. Only `avg` changes; min/max keep the recorded envelope.
+ */
+export function smoothPoints<P extends HistoryPoint>(
+  points: readonly P[],
+  buckets: number,
+  stepMs: number,
+  gaps: readonly HistoryGap[] = [],
+): P[] {
+  const width = Math.floor(buckets);
+  if (width <= 1 || points.length < 2) return points as P[];
+  const half = Math.floor(width / 2);
+  const step = Math.max(1, stepMs);
+  const sorted = [...points].sort((a, b) => a.t - b.t);
+  const output: P[] = [];
+  let run: P[] = [];
+  const flush = () => {
+    for (let index = 0; index < run.length; index++) {
+      const from = Math.max(0, index - half);
+      const to = Math.min(run.length - 1, index + half);
+      let sum = 0;
+      for (let cursor = from; cursor <= to; cursor++) sum += run[cursor]!.avg!;
+      output.push({ ...run[index]!, avg: sum / (to - from + 1) });
+    }
+    run = [];
+  };
+  for (const point of sorted) {
+    if (!plottable(point)) {
+      flush();
+      output.push(point);
+      continue;
+    }
+    const previous = run.at(-1);
+    if (
+      previous !== undefined &&
+      (point.t - previous.t > step * 1.5 ||
+        gaps.some((gap) => gap.toMs > previous.t && gap.fromMs < point.t))
+    ) {
+      flush();
+    }
+    run.push(point);
+  }
+  flush();
+  return output;
+}

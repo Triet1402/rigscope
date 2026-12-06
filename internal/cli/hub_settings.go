@@ -36,6 +36,9 @@ func hubSettingsSummary(scope config.Scope, cfg *config.Config, database *storag
 			TLS:              hub.TLSCert != "",
 			TrustedProxies:   append([]string{}, hub.TrustedProxies...),
 			ForwardedHeaders: api.ForwardedHeaderFamily(hub.ForwardedHeaders),
+			// The hub reads its lifetime at startup, like every other value
+			// here, so this is the lifetime of sign-ins issued now.
+			SessionLifetimeMs: hub.EffectiveSessionLifetime().Milliseconds(),
 		},
 	}
 	if scope == config.ScopeSystem {

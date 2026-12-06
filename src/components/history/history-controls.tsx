@@ -7,7 +7,8 @@
  */
 
 import { Check, ChevronDown, Pause, Play, RefreshCw } from "lucide-react";
-import { useHistoryControlsOpen, useHistoryCores } from "./history-prefs";
+import { useHistoryControlsOpen, useHistoryCores, useHistorySmoothing } from "./history-prefs";
+import { SMOOTHING_LEVELS } from "@/history/chart";
 
 import type { MachineState } from "@/contracts";
 import {
@@ -173,6 +174,8 @@ export function HistoryControls(props: Props) {
             })}
           </div>
         </fieldset>
+
+        <SmoothingControl />
 
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto">
           <p className="order-first w-full text-xs text-muted-foreground sm:order-none sm:w-auto">
@@ -376,5 +379,47 @@ export function HistoryControls(props: Props) {
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * Line smoothing for every History chart. It averages each drawn point with
+ * its stored neighbors and never across missing data; the readings, legend
+ * values and exports are unchanged.
+ */
+function SmoothingControl() {
+  const [smoothing, setSmoothing] = useHistorySmoothing();
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-1.5">
+      <legend className="mb-1.5 text-xs text-muted-foreground">Smoothing</legend>
+      <div className="inline-flex flex-wrap rounded-lg border border-border bg-background p-0.5"
+        title="Averages each point with its neighbors (3, 7 or 15 points). Gaps are never bridged; legend values and exports stay unsmoothed.">
+        {SMOOTHING_LEVELS.map((level) => {
+          const checked = smoothing === level.id;
+          return (
+            <label key={level.id} className="cursor-pointer">
+              <input
+                type="radio"
+                name="history-smoothing"
+                value={level.id}
+                checked={checked}
+                onChange={() => setSmoothing(level.id)}
+                className="peer sr-only"
+              />
+              <span
+                className={`inline-flex min-h-8 items-center rounded-md px-2.5 text-xs transition-colors ${focusChip} ${
+                  checked
+                    ? "bg-selected font-medium text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {level.label}
+                {level.buckets > 1 ? <span className="sr-only"> — average of {level.buckets} points</span> : null}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
   );
 }

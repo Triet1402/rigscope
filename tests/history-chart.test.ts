@@ -14,7 +14,7 @@ test("the history chart preserves CPU values when a 601-bucket window loses its 
         module.exports = (points, fromMs, toMs) => renderToStaticMarkup(createElement(HistoryChart, {
           title: 'CPU usage', unit: 'percent', fromMs, toMs, stepMs: 6000,
           series: [{ key: 'cpu', label: 'CPU', metric: 'cpu.usage', resourceId: '', color: 'red', points }],
-          gaps: [], hiddenKeys: new Set(), onToggleSeries() {}, emptyMessage: 'No readings'
+          gaps: [], hiddenKeys: new Set(), onToggleSeries() {}, emptyMessage: 'No readings', smoothing: 'off'
         }));`,
       resolveDir: process.cwd(),
     },

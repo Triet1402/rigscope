@@ -17,7 +17,8 @@ import (
 	"github.com/Triet1402/rigscope/internal/hub/storage"
 )
 
-// DefaultSessionTTL is the fixed browser session lifetime (12 hours).
+// DefaultSessionTTL is the browser session lifetime used when the hub
+// configuration does not set one (12 hours).
 const DefaultSessionTTL = 12 * time.Hour
 
 const (
@@ -196,7 +197,12 @@ func (m *Manager) loadSessions() error {
 	}
 	now := m.now()
 	for _, session := range stored {
-		if session.ExpiresAt.After(now) {
+		// A session issued under a longer lifetime than the one configured now
+		// is ended: shortening the lifetime is usually a security decision, and
+		// it must not leave older sign-ins valid for the previous span. The
+		// minute of slack absorbs clock rounding between issue and storage.
+		issuedLonger := session.ExpiresAt.Sub(session.CreatedAt) > m.ttl+time.Minute
+		if session.ExpiresAt.After(now) && !issuedLonger {
 			m.active[session.TokenHash] = session
 			continue
 		}

@@ -129,6 +129,7 @@ func runHub(ctx context.Context, deps Deps, args []string) int {
 		Users:    users,
 		Sessions: storage.NewSessions(database),
 		Origin:   originRules,
+		TTL:      hubConfig.EffectiveSessionLifetime(),
 		Logger:   logger,
 		// The listener's effective scheme includes a trusted reverse proxy.
 		Secure: func(r *http.Request) bool { return server.Scheme(r) == "https" },

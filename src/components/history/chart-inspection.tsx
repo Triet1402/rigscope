@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { HistoryGap, HistorySeries } from "@/history/contract";
 import { inspectionPoint, inspectionTimeForKey, inspectionTimes } from "@/history/inspection";
-import { formatClock, formatDateTime, formatMetricValue } from "@/history/presentation";
+import { formatClock, formatDateTime, formatGapDuration, formatMetricValue } from "@/history/presentation";
 
 type Cursor = { timeMs: number; source: string } | null;
 type InspectionState = { cursor: Cursor; setCursor: (next: Cursor) => void };
@@ -82,16 +82,27 @@ export function useChartInspection({ series, fromMs, toMs, stepMs, gaps }: {
   } };
 }
 
-export function ChartInspectionTooltip({ id, timeMs, fraction, unit, readings }: {
+export function ChartInspectionTooltip({ id, timeMs, fraction, unit, readings, smoothedOverMs = null }: {
   id: string; timeMs: number; fraction: number; unit: string;
   readings: readonly { key: string; label: string; color: string; point: HistorySeries["points"][number] | null }[];
+  /** Window the drawn line is averaged over, or null when smoothing is off. */
+  smoothedOverMs?: number | null;
 }) {
   const [placement] = useState(() => fraction > 0.5 ? "left" : "right");
+  const anyReading = readings.some(({ point }) => point?.avg != null);
   return (
     <div id={id} role="tooltip"
       className={`pointer-events-none absolute bottom-full mb-2 md:pointer-events-auto md:bottom-auto md:top-2 md:mb-0 z-10 max-h-56 w-56 max-w-[calc(100%-1rem)] overflow-y-auto rounded-md border border-border bg-card p-3 text-xs text-foreground ${placement === "left" ? "left-2" : "right-2"}`}>
       <p className="tnum font-medium">{formatDateTime(timeMs)}</p>
-      <p className="mb-2 text-muted-foreground">Recorded bucket average</p>
+      {!anyReading ? (
+        // Pointing at a stretch with nothing stored is not a reading; say so
+        // once instead of listing every series as "No reading".
+        <p className="text-muted-foreground">Nothing recorded at this time</p>
+      ) : (
+      <>
+      <p className="mb-2 text-muted-foreground">
+        {smoothedOverMs === null ? "Recorded bucket average" : `Smoothed over ${formatGapDuration(smoothedOverMs)}`}
+      </p>
       <dl className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1.5">
         {readings.map(({ key, label, color, point }) => (
           <div key={key} className="contents">
@@ -106,6 +117,8 @@ export function ChartInspectionTooltip({ id, timeMs, fraction, unit, readings }:
           </div>
         ))}
       </dl>
+      </>
+      )}
     </div>
   );
 }

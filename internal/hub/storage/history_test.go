@@ -298,8 +298,8 @@ func TestHistoryCoreFilterAndTruncation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("selected: %v", err)
 	}
-	if len(selected.Series) != 2 || selected.Series[0].Metric != "cpu.core" || selected.Series[0].ResourceID != "core:127" ||
-		selected.Series[1].Metric != "memory.usage" {
+	if len(selected.Series) != 2 || selected.Series[0].Metric != "memory.usage" ||
+		selected.Series[1].Metric != "cpu.core" || selected.Series[1].ResourceID != "core:127" {
 		t.Fatalf("selected = %+v", selected.Series)
 	}
 	if selected.Truncated {
@@ -805,5 +805,47 @@ func TestGapScanIsCompleteWhenEveryReceiptFits(t *testing.T) {
 	}
 	if len(result.Series) != 1 || len(result.Series[0].Points) == 0 {
 		t.Fatalf("series = %+v", result.Series)
+	}
+}
+
+// A budget that runs out must cost per-core detail, not the headline series
+// that sort after "cpu.core" alphabetically. A busy 48-core host used to lose
+// CPU temperature, usage and memory from History this way.
+func TestHistoryTruncationDropsPerCoreBeforeHeadlineSeries(t *testing.T) {
+	fixture := diskHistoryFixture(t, TelemetryOptions{})
+	from := testBase
+	fixture.setClock(from.Add(time.Minute))
+	payload := makePayload(payloadOptions{
+		cpuUsage: f64(80), cores: 48, coreValue: f64(80),
+		cpuTemperature: protocol.Some(62.0),
+		memoryUsed:     200, memoryTotal: 1000,
+	})
+	fixture.ingest(t, liveBatch(makeMetricsRecord(recordOptions{sequence: 1, capturedAt: from.UnixMilli(), payload: &payload})))
+	result, err := fixture.store.Query(testContext(t), HistoryQuery{
+		MachineID: "machine-1",
+		Metrics:   []string{"cpu.core", "cpu.temperature", "cpu.usage", "memory.used"},
+		FromMs:    from.UnixMilli(), ToMs: from.Add(10 * time.Second).UnixMilli(),
+	}, HistoryQueryBudget{Tiers: []Tier{Tier10s}, MaxSeries: 10})
+	if err != nil {
+		t.Fatalf("query: %v", err)
+	}
+	if !result.Truncated {
+		t.Fatal("query over the series budget was not marked truncated")
+	}
+	got := map[string]bool{}
+	cores := 0
+	for _, series := range result.Series {
+		got[series.Metric] = true
+		if series.Metric == "cpu.core" {
+			cores++
+		}
+	}
+	for _, metric := range []string{"cpu.temperature", "cpu.usage", "memory.used"} {
+		if !got[metric] {
+			t.Fatalf("%s dropped by truncation; series = %+v", metric, result.Series)
+		}
+	}
+	if cores != 7 {
+		t.Fatalf("per-core series = %d, want the remaining 7 of the budget", cores)
 	}
 }

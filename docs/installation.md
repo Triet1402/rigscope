@@ -460,6 +460,7 @@ Every change works the same way:
 | Dashboard port, public origin, local only again | `--port PORT`, `--origin URL`, `--local` | hub (a paired local collector follows) |
 | Listen address and HTTPS | `--listen ADDRESS`, `--tls-cert FILE --tls-key FILE`, `--no-tls` | hub (see [Remote access and TLS](#remote-access-and-tls)) |
 | Reverse proxy trust | `--trusted-proxy LIST\|none`, `--forwarded-headers x-forwarded\|forwarded` | hub |
+| How long a dashboard sign-in lasts | `--session-lifetime DURATION`, 5m to 30d (default 12h) | hub |
 | History storage | `--telemetry-mode memory\|persistent` | hub |
 | What this machine shares | `--share FAMILY=on\|off`, repeatable or comma-separated | collector |
 | How often it samples | `--sampling-interval DURATION`, 100ms to 1h | collector |

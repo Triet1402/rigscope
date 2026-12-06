@@ -544,7 +544,7 @@ export function validateHistoryTierStatus(value: unknown, what = "HistoryTierSta
 
 export function validateHubNetworkSettings(value: unknown, what = "HubNetworkSettings"): Api.HubNetworkSettings {
   const o = __object(value, what);
-  __keys(o, ["url", "listen", "port", "origin", "tls", "trustedProxies", "forwardedHeaders"], [], what);
+  __keys(o, ["url", "listen", "port", "origin", "tls", "trustedProxies", "forwardedHeaders", "sessionLifetimeMs"], [], what);
   return {
     url: __string(o.url, what + ".url", 0, Number.MAX_SAFE_INTEGER),
     listen: __string(o.listen, what + ".listen", 0, Number.MAX_SAFE_INTEGER),
@@ -553,6 +553,7 @@ export function validateHubNetworkSettings(value: unknown, what = "HubNetworkSet
     tls: __bool(o.tls, what + ".tls"),
     trustedProxies: __array(o.trustedProxies, what + ".trustedProxies", 0, Number.MAX_SAFE_INTEGER).map((item, index) => __string(item, (what + ".trustedProxies" + "[" + index + "]"), 0, Number.MAX_SAFE_INTEGER)),
     forwardedHeaders: __enum(o.forwardedHeaders, ["x-forwarded", "forwarded"], what + ".forwardedHeaders"),
+    sessionLifetimeMs: __int(o.sessionLifetimeMs, what + ".sessionLifetimeMs", 300000, 2592000000),
   };
 }
 

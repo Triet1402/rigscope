@@ -138,6 +138,7 @@ hub-only install has `components.collector.enabled` set to `false`.
 | `tlsKey` | string | `""` | Optional PEM private-key path. Must be set with `tlsCert`. |
 | `forwardedHeaders` | string | `"x-forwarded"` | The single forwarded-header family trusted from `trustedProxies`: `"x-forwarded"` (`X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`) or `"forwarded"` (RFC 7239 `Forwarded`). The other family is ignored and stripped. Change with `--forwarded-headers`. |
 | `trustedProxies` | array of strings | `[]` | IP addresses or CIDR ranges allowed to supply forwarded headers. Plaintext non-loopback listening is refused without either TLS or this list. |
+| `sessionLifetime` | duration string | omitted (`12h`) | How long a dashboard sign-in lasts before the user signs in again, counted from sign-in. From `5m` to `720h` (30 days). Change with `--session-lifetime 7d` (days are accepted there). Setting it back to `12h` removes the key. A longer lifetime applies from each user's next sign-in; a shorter one signs out every current session when the hub restarts. |
 
 When the hub is disabled, a hub-only machine does not need an origin, TLS or
 trusted proxies. When it is enabled and listens beyond loopback, it needs TLS or
@@ -279,6 +280,7 @@ Configuration is validated before it is written and before any runtime uses it.
   trailing slash. A non-loopback `listen` requires one.
 - `tlsCert` and `tlsKey` must be both set or both empty.
 - `forwardedHeaders` must be `"x-forwarded"` or `"forwarded"` when set.
+- `sessionLifetime`, when set, must be between `5m` and `720h`.
 - Every trusted proxy must be an IP address or CIDR range.
 - At most one destination; its URL rules are above.
 - `samplingInterval` must be at least `100ms` and at most `1h`.

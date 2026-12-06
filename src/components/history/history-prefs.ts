@@ -4,6 +4,7 @@ import { usePersistentState } from "@/lib/persistent-state";
 import { MAX_CORES } from "@/contracts";
 import { HISTORY_METRICS } from "@/history/metrics";
 import { RANGE_PRESETS, type RangeId } from "@/history/presentation";
+import { SMOOTHING_LEVELS, type SmoothingLevel } from "@/history/chart";
 
 const EMPTY: readonly string[] = Object.freeze([]);
 const metricNames = new Set(HISTORY_METRICS.map((metric) => metric.metric));
@@ -46,4 +47,11 @@ export function useHistoryControlsOpen() {
 const parseCapacityUnit = (raw: unknown) => raw === "bytes" || raw === "percent" ? raw : null;
 export function useHistoryCapacityUnit(machineId: string, group: "memory" | "filesystem") {
   return usePersistentState<"bytes" | "percent">(`history.units.${group}.${machineId}`, "bytes", parseCapacityUnit);
+}
+
+const parseSmoothing = (raw: unknown): SmoothingLevel | null =>
+  SMOOTHING_LEVELS.some((level) => level.id === raw) ? raw as SmoothingLevel : null;
+/** Chart smoothing, shared by every history chart in this browser. */
+export function useHistorySmoothing() {
+  return usePersistentState<SmoothingLevel>("history.smoothing", "light", parseSmoothing);
 }

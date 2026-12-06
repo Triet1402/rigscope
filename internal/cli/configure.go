@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -34,6 +35,7 @@ type configureEdit struct {
 	tlsKey           string
 	clearTLS         bool
 	forwardedHeaders string
+	sessionLifetime  *time.Duration
 	hub              *bool
 	collector        *bool
 	sharing          []shareChange
@@ -176,6 +178,7 @@ func runConfigure(ctx context.Context, deps Deps, args []string) int {
 	noTLS := flags.Bool("no-tls", false, "stop serving HTTPS directly and forget the certificate and key paths")
 	trustedProxy := flags.String("trusted-proxy", "", "comma-separated proxy addresses the hub trusts for forwarded headers, or none")
 	forwardedHeaders := flags.String("forwarded-headers", "", "header family trusted from those proxies: x-forwarded or forwarded")
+	sessionLifetime := flags.String("session-lifetime", "", "how long a dashboard sign-in lasts before signing in again, such as 12h or 7d (5m to 30d)")
 	edit := configureEdit{}
 	flags.Func("share", "FAMILY=on|off: choose what this machine's collector shares; repeat for several", edit.parseShare)
 	samplingInterval := flags.String("sampling-interval", "", "how often the collector samples, such as 2s (100ms to 1h)")
@@ -190,7 +193,7 @@ func runConfigure(ctx context.Context, deps Deps, args []string) int {
 	}
 	given := map[string]bool{}
 	flags.Visit(func(f *flag.Flag) { given[f.Name] = true })
-	hubFlagNames := []string{"telemetry-mode", "port", "listen", "origin", "local", "tls-cert", "tls-key", "no-tls", "trusted-proxy", "forwarded-headers"}
+	hubFlagNames := []string{"telemetry-mode", "port", "listen", "origin", "local", "tls-cert", "tls-key", "no-tls", "trusted-proxy", "forwarded-headers", "session-lifetime"}
 	collectorFlagNames := []string{"share", "sampling-interval", "gpu-registers"}
 	for _, name := range hubFlagNames {
 		if given[name] {
@@ -214,7 +217,7 @@ func runConfigure(ctx context.Context, deps Deps, args []string) int {
 		return runConfigureShow(ctx, deps, *system, *asJSON)
 	}
 	if !changeRequested {
-		return deps.errorf("configure needs a change, such as --port PORT, --origin URL, --share FAMILY=on|off or --sampling-interval 5s; see rigscope configure --show")
+		return deps.errorf("configure needs a change, such as --port PORT, --origin URL, --session-lifetime 7d, --share FAMILY=on|off or --sampling-interval 5s; see rigscope configure --show")
 	}
 
 	if *local && *origin != "" {
@@ -276,6 +279,16 @@ func runConfigure(ctx context.Context, deps Deps, args []string) int {
 		default:
 			return deps.errorf("--forwarded-headers must be x-forwarded (X-Forwarded-For/-Proto/-Host) or forwarded (RFC 7239 Forwarded)")
 		}
+	}
+	if given["session-lifetime"] {
+		lifetime, err := parseLifetime(*sessionLifetime)
+		if err != nil {
+			return deps.errorf("--session-lifetime: %q is not a duration; use a value such as 30m, 12h or 7d", *sessionLifetime)
+		}
+		if err := config.ValidateSessionLifetime(lifetime); err != nil {
+			return deps.errorf("--session-lifetime must be between 5m and 30d, got %s", formatLifetime(lifetime))
+		}
+		edit.sessionLifetime = &lifetime
 	}
 	if given["sampling-interval"] {
 		interval, err := time.ParseDuration(strings.TrimSpace(*samplingInterval))
@@ -340,6 +353,15 @@ func (e configureEdit) apply(cfg *config.Config) {
 	}
 	if e.forwardedHeaders != "" {
 		hub.ForwardedHeaders = e.forwardedHeaders
+	}
+	if e.sessionLifetime != nil {
+		if *e.sessionLifetime == config.DefaultSessionLifetime {
+			// The default is written as an omitted key, so returning to it
+			// leaves a configuration an older binary can still read.
+			hub.SessionLifetime = 0
+		} else {
+			hub.SessionLifetime = config.Duration(*e.sessionLifetime)
+		}
 	}
 	for _, change := range e.sharing {
 		*change.family.field(&collector.Sharing) = change.on
@@ -443,6 +465,14 @@ func settingChanges(paths config.Paths, before, after *config.Config) []string {
 	}
 	if bh.ForwardedHeaders != ah.ForwardedHeaders {
 		changes = append(changes, fmt.Sprintf("forwarded headers: %s -> %s", bh.ForwardedHeaders, ah.ForwardedHeaders))
+	}
+	if was, now := bh.EffectiveSessionLifetime(), ah.EffectiveSessionLifetime(); was != now {
+		changes = append(changes, fmt.Sprintf("dashboard sign-in lifetime: %s -> %s", formatLifetime(was), formatLifetime(now)))
+		if now < was {
+			changes = append(changes, "the shorter lifetime signs out everyone signed in now when the hub restarts")
+		} else {
+			changes = append(changes, "people signed in now keep their current expiry; the new lifetime applies from their next sign-in")
+		}
 	}
 	if bc.SamplingInterval != ac.SamplingInterval {
 		changes = append(changes, fmt.Sprintf("collector sampling interval: %s -> %s", bc.SamplingInterval.Value(), ac.SamplingInterval.Value()))
@@ -957,6 +987,7 @@ type hubSettingsView struct {
 	TrustedProxies   []string `json:"trustedProxies"`
 	ForwardedHeaders string   `json:"forwardedHeaders"`
 	TelemetryMode    string   `json:"telemetryMode"`
+	SessionLifetime  string   `json:"sessionLifetime"`
 }
 
 type tlsView struct {
@@ -1002,6 +1033,7 @@ func buildSettingsView(ctx context.Context, manager systemd.Manager, paths confi
 		TrustedProxies:   slices.Clone(hub.TrustedProxies),
 		ForwardedHeaders: hub.ForwardedHeaders,
 		TelemetryMode:    hub.TelemetryMode,
+		SessionLifetime:  hub.EffectiveSessionLifetime().String(),
 	}
 	collector := cfg.Components.Collector
 	view.Collector = collectorSettingsView{
@@ -1094,6 +1126,9 @@ func printSettingsView(deps Deps, view settingsView) {
 			storage = "persistent (history is saved to disk)"
 		}
 		row("history storage", storage)
+		if lifetime, err := time.ParseDuration(hub.SessionLifetime); err == nil {
+			row("sign-in lifetime", formatLifetime(lifetime))
+		}
 	}
 
 	collector := view.Collector
@@ -1147,6 +1182,7 @@ func printSettingsView(deps Deps, view settingsView) {
 		examples = append(examples,
 			"--telemetry-mode persistent   keep history across restarts",
 			"--port PORT / --origin URL    where the dashboard answers",
+			"--session-lifetime 7d         how long a dashboard sign-in lasts",
 			"--listen 0.0.0.0 --tls-cert FILE --tls-key FILE   serve HTTPS to other machines",
 		)
 	}
@@ -1155,4 +1191,33 @@ func printSettingsView(deps Deps, view settingsView) {
 		fmt.Fprintf(w, "  %s %s\n", prefix, example)
 	}
 	fmt.Fprintln(w, deps.out(styleDim, "  Each change is previewed and asks before restarting a service. Add --json to --show for scripts."))
+}
+
+// parseLifetime reads a Go duration and also accepts whole days ("7d"),
+// which Go durations do not spell.
+func parseLifetime(value string) (time.Duration, error) {
+	text := strings.TrimSpace(value)
+	if days, ok := strings.CutSuffix(text, "d"); ok {
+		count, err := strconv.Atoi(days)
+		if err != nil || count < 0 {
+			return 0, fmt.Errorf("invalid day count %q", text)
+		}
+		return time.Duration(count) * 24 * time.Hour, nil
+	}
+	return time.ParseDuration(text)
+}
+
+// formatLifetime prints a lifetime the way people say it: 12h, 7d, 30m.
+func formatLifetime(value time.Duration) string {
+	day := 24 * time.Hour
+	switch {
+	case value >= day && value%day == 0:
+		return fmt.Sprintf("%dd", value/day)
+	case value >= time.Hour && value%time.Hour == 0:
+		return fmt.Sprintf("%dh", value/time.Hour)
+	case value >= time.Minute && value%time.Minute == 0:
+		return fmt.Sprintf("%dm", value/time.Minute)
+	default:
+		return value.String()
+	}
 }

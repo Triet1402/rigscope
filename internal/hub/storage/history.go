@@ -360,7 +360,10 @@ func loadHistorySeries(ctx context.Context, db *Database, query HistoryQuery, sc
 			}
 		}
 	}
-	sql += " ORDER BY metric, resource_id LIMIT ?"
+	// Per-core CPU is read last. It is by far the largest family (one series
+	// per logical core), so when a budget runs out it must cost per-core
+	// detail, not the headline series that sort after it alphabetically.
+	sql += " ORDER BY CASE WHEN metric = 'cpu.core' THEN 1 ELSE 0 END, metric, resource_id LIMIT ?"
 	args = append(args, limit)
 	rows, err := db.Query(ctx, sql, args...)
 	if err != nil {

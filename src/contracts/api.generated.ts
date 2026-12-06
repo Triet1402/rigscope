@@ -523,6 +523,10 @@ export interface HubNetworkSettings {
   tls: boolean;
   trustedProxies: string[];
   forwardedHeaders: ForwardedHeaderFamily;
+/**
+ * SessionLifetimeMs is how long a dashboard sign-in lasts.
+ */
+  sessionLifetimeMs: number;
 }
 
 /**
